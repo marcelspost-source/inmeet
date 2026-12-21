@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Inmeet AR</title>
+<style>
+:root{--bg:#0a2540;--deep:#071b30;--ink:#fff;--sky:#8fd3ff;--pink:#ff5c8a;--mut:#a9c3dc;--line:#24496e;--ok:#5cffb0}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:auto;padding:20px 16px 60px}
+h1{font-weight:300;font-size:40px;line-height:1.05;margin:0 0 8px}
+h2{font-size:20px;margin:24px 0 8px}
+p{margin:0 0 12px;color:var(--mut)}
+button{font:inherit;font-size:16px;min-height:48px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--deep);color:var(--ink);cursor:pointer}
+button.p{background:var(--pink);border-color:var(--pink);color:#1a0610;font-weight:700}
+button.on{background:var(--sky);color:#04203a;border-color:var(--sky);font-weight:700}
+button:disabled{opacity:.4}
+input{font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--deep);color:var(--ink);width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.card{background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+ol{padding-left:20px;color:var(--mut)}li{margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}td{padding:4px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right}
+#plan{width:100%;height:340px;background:var(--deep);border:1px solid var(--line);border-radius:12px;display:block}
+#msg{color:var(--sky);min-height:1.4em}
+textarea{width:100%;min-height:80px;font-size:12px;background:var(--deep);color:var(--ink);border:1px solid var(--line);border-radius:10px}
+/* AR-overlay */
+#ov{position:fixed;inset:0;display:none;color:#fff;font-size:15px}
+#ov.act{display:block}
+#svgo{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#ret{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border:3px solid var(--pink);border-radius:50%;pointer-events:none}
+#ret::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;background:#fff;border-radius:50%}
+#ret.ok{border-color:var(--ok)}
+#top{position:absolute;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));background:rgba(7,27,48,.85);border-radius:10px;padding:8px 12px}
+#top b{font-size:17px}
+#live{position:absolute;left:50%;top:calc(50% + 30px);transform:translateX(-50%);background:rgba(7,27,48,.85);padding:2px 10px;border-radius:8px;font-weight:700;pointer-events:none}
+#bot{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#bot button{min-height:50px;padding:0 6px;font-size:14px;background:rgba(7,27,48,.88)}
+#bot .big{grid-column:span 4;min-height:64px;font-size:20px;background:var(--pink);color:#1a0610;border:0;font-weight:800}
+#offw{display:none;grid-column:span 4;background:rgba(7,27,48,.92);border-radius:10px;padding:8px}
+#offw.show{display:flex;gap:8px;align-items:center}
+#offw input{width:90px}
+</style>
+</head>
+<body>
+<main id="home">
+<h1>Inmeet AR</h1>
+<p>Meet een woning in door met je telefoon de wanden aan te tikken. De hoeken worden uitgerekend, dus meubels voor een hoek zijn geen probleem.</p>
+<div class="card">
+<b>Zo werkt het</b>
+<ol>
+<li>Tik op <b>Start meten</b> en beweeg de telefoon rustig over de vloer tot de cirkel groen wordt.</li>
+<li>Richt de cirkel op de <b>plint</b> van een wand, ergens waar de vloer zichtbaar is, en tik op <b>+ Punt</b>. Tik nog een punt op dezelfde wand, minstens een meter verderop.</li>
+<li>Tik op <b>Volgende wand</b> en ga zo de kamer rond, wand voor wand in dezelfde richting.</li>
+<li>Kun je maar één punt van een wand zien? Zet <b>Haaks</b> aan: die wand staat dan haaks op de vorige.</li>
+<li>Staat er een kast tegen de hele wand? Tik op de voorkant van de kast en vul bij <b>Kast</b> de diepte in.</li>
+<li>Deur of raam: tik op <b>Deur</b> of <b>Raam</b> en tik links en rechts van het kozijn een punt op de vloer.</li>
+<li><b>Ruimte klaar</b> en loop door naar de volgende ruimte zonder te stoppen. Zo blijven alle ruimtes netjes aan elkaar.</li>
+</ol>
+</div>
+<div class="row"><input id="rname" placeholder="Naam eerste ruimte, bijv. Woonkamer" aria-label="Naam ruimte"></div>
+<div class="row"><button class="p" id="start">Start meten</button></div>
+<p id="msg" role="status"></p>
+<section id="res" hidden>
+<h2>Resultaat</h2>
+<svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="rooms"></div>
+<div class="row"><button class="p" id="copy">Kopieer voor Inmeet app</button><button id="clear">Alles wissen</button></div>
+<p>Plak de gekopieerde tekst in de Inmeet app bij "Tekening plakken". Je kunt hem ook in de chat met Claude plakken.</p>
+<textarea id="out" readonly aria-label="Gegevens"></textarea>
+</section>
+</main>
+
+<div id="ov">
+<svg id="svgo"></svg>
+<div id="ret"></div>
+<div id="live"></div>
+<div id="top"><b id="tRoom"></b><div id="tInfo"></div></div>
+<div id="bot">
+<div id="offw"><label for="off">Kastdiepte (cm)</label><input id="off" type="number" inputmode="numeric" value="60"><button id="offok">OK</button></div>
+<button class="big" id="bPt">+ Punt</button>
+<button id="bNext">Volgende wand</button>
+<button id="bPerp">Haaks</button>
+<button id="bKast">Kast</button>
+<button id="bUndo">↶ Terug</button>
+<button id="bDoor">Deur</button>
+<button id="bWin">Raam</button>
+<button id="bRoom">Ruimte klaar</button>
+<button id="bStop">Stoppen</button>
+</div>
+</div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const KEY='inmeet-ar-v1';
+// ---------- data ----------
+// Een sessie = alle ruimtes in hetzelfde AR-coördinatenstelsel (meters, x/z = vloer).
+let S={rooms:[]};
+let room=null;      // ruimte die nu gemeten wordt
+let mode='wall';    // wall | door | window
+let pend=null;      // eerste punt van deur/raam
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.rooms))S=s}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+function newRoom(n){room={name:n||('Ruimte '+(S.rooms.length+1)),walls:[{pts:[],perp:false,off:0}],open:[]}}
+const curWall=()=>room.walls[room.walls.length-1];
+
+// ---------- geometrie (cm) ----------
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],add=(a,b)=>[a[0]+b[0],a[1]+b[1]],mul=(a,k)=>[a[0]*k,a[1]*k];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1],len=a=>Math.hypot(a[0],a[1]),nrm=a=>{const l=len(a)||1;return[a[0]/l,a[1]/l]};
+const perp=a=>[-a[1],a[0]];
+// lijn door de punten van een wand (kleinste kwadraten)
+function wallLines(r){
+ const L=[];
+ r.walls.forEach((w,i)=>{
+  if(!w.pts.length){L.push(null);return}
+  const c=w.pts.reduce((s,p)=>[s[0]+p.p[0]/w.pts.length,s[1]+p.p[1]/w.pts.length],[0,0]);
+  let d=null;
+  if(w.pts.length>=2&&!w.perp){
+   let sxx=0,sxy=0,syy=0;for(const q of w.pts){const v=sub(q.p,c);sxx+=v[0]*v[0];sxy+=v[0]*v[1];syy+=v[1]*v[1]}
+   const th=.5*Math.atan2(2*sxy,sxx-syy);d=[Math.cos(th),Math.sin(th)];
+  }else{const prev=L[i-1];if(prev)d=perp(prev.d)}
+  if(!d){L.push({p:c,d:null,w});return}
+  let p=c;
+  if(w.off){const cam=w.pts.reduce((s,q)=>add(s,mul(q.cam,1/w.pts.length)),[0,0]);let n=perp(d);if(dot(n,sub(c,cam))<0)n=mul(n,-1);p=add(c,mul(n,w.off))}
+  L.push({p,d,w});
+ });
+ // eerste wand met één punt: haaks op de laatste
+ if(L[0]&&!L[0].d&&L.length>1&&L[L.length-1]?.d)L[0].d=perp(L[L.length-1].d);
+ return L;
+}
+function cross(a,b){
+ if(!a||!b||!a.d||!b.d)return null;
+ const den=a.d[0]*b.d[1]-a.d[1]*b.d[0];if(Math.abs(den)<.05)return null; // (bijna) evenwijdig
+ const t=((b.p[0]-a.p[0])*b.d[1]-(b.p[1]-a.p[1])*b.d[0])/den;return add(a.p,mul(a.d,t));
+}
+// hoekpunten: snijpunt wand i met wand i+1 (gesloten)
+function corners(r,closed=true){
+ const L=wallLines(r),n=L.length,C=[];
+ for(let i=0;i<n;i++){if(!closed&&i===n-1)break;C.push(cross(L[i],L[(i+1)%n]))}
+ return{L,C};
+}
+function polygon(r){const{C}=corners(r);return C.every(Boolean)&&C.length>=3?C:null}
+function area(P){let a=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];a+=p[0]*q[1]-q[0]*p[1]}return Math.abs(a)/2}
+
+// ---------- AR ----------
+let xr=null,refSpace=null,viewSpace=null,hitSrc=null,gl=null,hit=null,camPos=null,lastView=null;
+async function startAR(){
+ if(!navigator.xr){msg('Deze browser ondersteunt geen AR. Open deze pagina in Chrome op Android.');return}
+ const ok=await navigator.xr.isSessionSupported('immersive-ar').catch(()=>false);
+ if(!ok){msg('AR wordt op dit toestel niet ondersteund. Is "Google Play Services voor AR" geïnstalleerd?');return}
+ try{
+  xr=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay','local-floor'],domOverlay:{root:$('ov')}});
+ }catch(e){msg('AR kon niet starten: '+e.message);return}
+ if(!room)newRoom($('rname').value.trim());
+ $('ov').classList.add('act');
+ const cv=document.createElement('canvas');gl=cv.getContext('webgl',{xrCompatible:true});
+ await xr.updateRenderState({baseLayer:new XRWebGLLayer(xr,gl)});
+ refSpace=await xr.requestReferenceSpace('local');
+ viewSpace=await xr.requestReferenceSpace('viewer');
+ hitSrc=await xr.requestHitTestSource({space:viewSpace});
+ xr.addEventListener('end',onEnd);
+ // tikken op knoppen mag geen AR-'select' geven
+ $('ov').addEventListener('beforexrselect',e=>e.preventDefault());
+ ui();xr.requestAnimationFrame(frame);
+}
+function frame(t,f){
+ if(!xr)return;xr.requestAnimationFrame(frame);
+ const pose=f.getViewerPose(refSpace);
+ const L=xr.renderState.baseLayer;gl.bindFramebuffer(gl.FRAMEBUFFER,L.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+ if(!pose)return;
+ const v=pose.views[0];lastView=v;
+ const cp=pose.transform.position;camPos=[cp.x*100,cp.z*100];
+ const hs=f.getHitTestResults(hitSrc);
+ hit=null;
+ if(hs.length){const p=hs[0].getPose(refSpace).transform.position;hit={x:p.x,y:p.y,z:p.z}}
+ $('ret').classList.toggle('ok',!!hit);
+ drawOverlay();
+}
+// 3D (meter) -> scherm
+function proj(x,y,z){
+ const v=lastView;if(!v)return null;
+ const M=v.transform.inverse.matrix,P=v.projectionMatrix;
+ const a=[x,y,z,1],e=[0,0,0,0],c=[0,0,0,0];
+ for(let i=0;i<4;i++)e[i]=M[i]*a[0]+M[4+i]*a[1]+M[8+i]*a[2]+M[12+i]*a[3];
+ for(let i=0;i<4;i++)c[i]=P[i]*e[0]+P[4+i]*e[1]+P[8+i]*e[2]+P[12+i]*e[3];
+ if(c[3]<=0.01)return null;
+ return[(c[0]/c[3]+1)/2*innerWidth,(1-c[1]/c[3])/2*innerHeight];
+}
+let floorY=null;
+function drawOverlay(){
+ const y=floorY??(hit?hit.y:0);let g='';
+ const P=(p)=>proj(p[0]/100,y,p[1]/100);
+ const seg=(a,b,col,w)=>{const A=P(a),B=P(b);if(A&&B)g+=`<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/>`};
+ const dotp=(p,col)=>{const A=P(p);if(A)g+=`<circle cx="${A[0]}" cy="${A[1]}" r="7" fill="${col}" stroke="#fff" stroke-width="2"/>`};
+ // eerdere ruimtes
+ for(const r of S.rooms){const C=r.poly;if(C)C.forEach((p,i)=>seg(p,C[(i+1)%C.length],'#8fd3ff',3))}
+ if(room){
+  const{C}=corners(room,false);
+  for(let i=0;i+1<C.length;i++)if(C[i]&&C[i+1])seg(C[i],C[i+1],'#5cffb0',4);
+  room.walls.forEach(w=>w.pts.forEach(q=>dotp(q.p,'#ff5c8a')));
+  room.open.forEach(o=>seg(o.a,o.b,o.t==='door'?'#ffd166':'#8fd3ff',8));
+  if(pend)dotp(pend,'#ffd166');
+ }
+ $('svgo').innerHTML=g;
+ // live maat: afstand tot vorig punt
+ const w=room&&curWall(),last=pend||(w&&w.pts.length?w.pts[w.pts.length-1].p:null);
+ $('live').textContent=hit&&last?Math.round(len(sub([hit.x*100,hit.z*100],last)))+' cm':'';
+}
+function addPoint(){
+ if(!hit){info('Nog geen vloer gevonden. Beweeg de telefoon rustig over de vloer.');return}
+ if(floorY===null)floorY=hit.y;
+ const p=[hit.x*100,hit.z*100];
+ if(mode==='wall'){curWall().pts.push({p,cam:camPos||p})}
+ else if(!pend){pend=p}
+ else{room.open.push({t:mode,a:pend,b:p});pend=null;setMode('wall')}
+ if(navigator.vibrate)navigator.vibrate(30);
+ ui();
+}
+function setMode(m){mode=m;pend=null;ui()}
+function ui(){
+ if(!room)return;
+ const w=curWall(),n=room.walls.length;
+ $('tRoom').textContent=room.name;
+ let t=mode==='door'?(pend?'Deur: tik het tweede punt':'Deur: tik links of rechts van het kozijn'):mode==='window'?(pend?'Raam: tik het tweede punt':'Raam: tik onder de ene kant van het kozijn'):
+  `Wand ${n}: ${w.pts.length} punt${w.pts.length===1?'':'en'}${w.perp?' · haaks':''}${w.off?` · kast ${w.off} cm`:''}`;
+ const P=polygon(room);if(P&&n>=3)t+=` · ${(area(P)/1e4).toFixed(1).replace('.',',')} m²`;
+ $('tInfo').textContent=t;
+ $('bPerp').classList.toggle('on',w.perp);$('bKast').classList.toggle('on',!!w.off);
+ $('bDoor').classList.toggle('on',mode==='door');$('bWin').classList.toggle('on',mode==='window');
+ $('bNext').disabled=!w.pts.length;
+}
+const info=t=>{$('tInfo').textContent=t};
+function nextWall(){if(!curWall().pts.length)return;room.walls.push({pts:[],perp:false,off:0});ui()}
+function undo(){
+ if(pend){pend=null;ui();return}
+ const w=curWall();
+ if(mode!=='wall'){setMode('wall');return}
+ if(w.pts.length)w.pts.pop();
+ else if(room.walls.length>1)room.walls.pop();
+ else if(room.open.length)room.open.pop();
+ ui();
+}
+function finishRoom(){
+ if(!curWall().pts.length&&room.walls.length>1)room.walls.pop();
+ if(room.walls.length<3){info('Een ruimte heeft minstens 3 wanden nodig.');return}
+ const P=polygon(room);
+ if(!P){info('De hoeken zijn niet uit te rekenen: twee wanden na elkaar lopen evenwijdig. Controleer de volgorde.');return}
+ room.poly=P;S.rooms.push(room);save();
+ const done=room.name;newRoom('');
+ room.name='Ruimte '+(S.rooms.length+1);
+ info(`${done} opgeslagen. Loop door naar de volgende ruimte.`);ui();
+}
+function onEnd(){xr=null;hitSrc=null;$('ov').classList.remove('act');
+ if(room&&room.walls.some(w=>w.pts.length)&&room.walls.length>=3){const P=polygon(room);if(P){room.poly=P;S.rooms.push(room);save()}}
+ room=null;show()}
+$('bPt').addEventListener('click',addPoint);
+$('bNext').addEventListener('click',nextWall);
+$('bPerp').addEventListener('click',()=>{const w=curWall();w.perp=!w.perp;ui()});
+$('bKast').addEventListener('click',()=>{const w=curWall();if(w.off){w.off=0;ui()}else $('offw').classList.add('show')});
+$('offok').addEventListener('click',()=>{const v=parseFloat($('off').value);curWall().off=v>0?v:0;$('offw').classList.remove('show');ui()});
+$('bUndo').addEventListener('click',undo);
+$('bDoor').addEventListener('click',()=>setMode(mode==='door'?'wall':'door'));
+$('bWin').addEventListener('click',()=>setMode(mode==='window'?'wall':'window'));
+$('bRoom').addEventListener('click',finishRoom);
+$('bStop').addEventListener('click',()=>xr&&xr.end());
+let armS=false;
+$('start').addEventListener('click',e=>{
+ // een nieuwe AR-sessie heeft een nieuw assenstelsel: oude ruimtes passen er niet meer bij
+ if(S.rooms.length&&!armS){armS=true;e.target.textContent='Vorig resultaat wordt gewist. Tik nog eens';setTimeout(()=>{armS=false;e.target.textContent='Start meten'},5000);return}
+ armS=false;e.target.textContent='Start meten';S={rooms:[]};save();show();room=null;floorY=null;startAR()});
+
+// ---------- resultaat ----------
+const msg=t=>{$('msg').textContent=t};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const m2=v=>(v/1e4).toFixed(1).replace('.',',');
+// draai alles zodat de eerste wand horizontaal ligt
+function frameRot(){
+ const r=S.rooms[0];if(!r)return{f:p=>p};
+ const L=wallLines(r);const d=L.find(l=>l&&l.d)?.d||[1,0];
+ const a=-Math.atan2(d[1],d[0]),c=Math.cos(a),s=Math.sin(a);
+ const rot=p=>[p[0]*c-p[1]*s,p[0]*s+p[1]*c];
+ let mx=1e9,my=1e9;for(const r of S.rooms)for(const p of r.poly){const q=rot(p);mx=Math.min(mx,q[0]);my=Math.min(my,q[1])}
+ return{f:p=>{const q=rot(p);return[q[0]-mx,q[1]-my]}};
+}
+function show(){
+ $('res').hidden=!S.rooms.length;if(!S.rooms.length)return;
+ const{f}=frameRot();
+ let X=0,Y=0;const polys=S.rooms.map(r=>r.poly.map(f));
+ polys.forEach(P=>P.forEach(p=>{X=Math.max(X,p[0]);Y=Math.max(Y,p[1])}));
+ const pad=60,fs=Math.max(14,(X+Y)/60);
+ let g='';
+ S.rooms.forEach((r,i)=>{const P=polys[i];
+  g+=`<polygon points="${P.map(p=>p.join(',')).join(' ')}" fill="#0e3050" stroke="#fff" stroke-width="${fs*.2}"/>`;
+  P.forEach((p,j)=>{const q=P[(j+1)%P.length],mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2;g+=`<text x="${mx}" y="${my}" font-size="${fs*.8}" fill="#8fd3ff" text-anchor="middle" style="paint-order:stroke" stroke="#071b30" stroke-width="${fs*.25}">${Math.round(len(sub(q,p)))}</text>`});
+  const c=P.reduce((s,p)=>[s[0]+p[0]/P.length,s[1]+p[1]/P.length],[0,0]);
+  g+=`<text x="${c[0]}" y="${c[1]}" font-size="${fs}" font-weight="700" fill="#fff" text-anchor="middle">${esc(r.name)}</text><text x="${c[0]}" y="${c[1]+fs*1.2}" font-size="${fs*.8}" fill="#a9c3dc" text-anchor="middle">${m2(area(r.poly))} m²</text>`;
+  r.open.forEach(o=>{const a=f(o.a),b=f(o.b);g+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${o.t==='door'?'#ffd166':'#8fd3ff'}" stroke-width="${fs*.5}"/>`});
+ });
+ const sv=$('plan');sv.setAttribute('viewBox',`${-pad} ${-pad} ${X+2*pad} ${Y+2*pad}`);sv.innerHTML=g;
+ $('rooms').innerHTML=S.rooms.map((r,i)=>`<div class="card"><div class="row" style="margin:0 0 6px"><input value="${esc(r.name)}" data-i="${i}" aria-label="Naam ruimte ${i+1}"></div><table>${r.poly.map((p,j,A)=>`<tr><td>Wand ${j+1}</td><td>${Math.round(len(sub(A[(j-1+A.length)%A.length],p)))} cm</td></tr>`).join('')}<tr><td><b>Oppervlakte</b></td><td><b>${m2(area(r.poly))} m²</b></td></tr></table><div class="row"><button data-del="${i}">Ruimte verwijderen</button></div></div>`).join('');
+ $('out').value=JSON.stringify(exportInmeet());
+}
+// export naar Inmeet-app (rechthoeken: omhullende per ruimte) + ruwe polygonen
+function exportInmeet(){
+ const{f}=frameRot(),els=[];
+ S.rooms.forEach((r,i)=>{const P=r.poly.map(f);
+  const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys);
+  els.push({id:'ar'+i,t:'room',n:r.name,x:Math.round(x),y:Math.round(y),w:Math.round(Math.max(...xs)-x),h:Math.round(Math.max(...ys)-y),mw:true,mh:true,poly:P.map(p=>p.map(Math.round))});
+  r.open.forEach((o,j)=>{const a=f(o.a),b=f(o.b),hz=Math.abs(b[0]-a[0])>=Math.abs(b[1]-a[1]);
+   const x0=Math.min(a[0],b[0]),y0=Math.min(a[1],b[1]),L=Math.round(len(sub(b,a)));
+   els.push(hz?{id:`ar${i}o${j}`,t:o.t,n:o.t==='door'?'Deur':'Raam',x:Math.round(x0),y:Math.round((a[1]+b[1])/2-5),w:L,h:10}:{id:`ar${i}o${j}`,t:o.t,n:o.t==='door'?'Deur':'Raam',x:Math.round((a[0]+b[0])/2-5),y:Math.round(y0),w:10,h:L})});
+ });
+ return{inmeet:1,bron:'inmeet-ar',els};
+}
+$('rooms').addEventListener('change',e=>{const i=e.target.dataset.i;if(i!=null){S.rooms[i].name=e.target.value;save();show()}});
+$('rooms').addEventListener('click',e=>{const i=e.target.dataset.del;if(i!=null){S.rooms.splice(+i,1);save();show()}});
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('out').value);msg('Gekopieerd. Plak het in de Inmeet app of in de chat met Claude.')}catch(e){$('out').select();msg('Kopiëren lukte niet. Selecteer de tekst hieronder en kopieer hem zelf.')}});
+let arm=false;$('clear').addEventListener('click',e=>{if(!arm){arm=true;e.target.textContent='Zeker weten? Tik nog eens';setTimeout(()=>{arm=false;e.target.textContent='Alles wissen'},4000);return}S={rooms:[]};save();arm=false;e.target.textContent='Alles wissen';show();msg('Alles gewist.')});
+show();
+// voor tests
+window.__inmeet={wallLines,corners,polygon,area,S:()=>S};
+}
+</script>
+</body>
+</html>
