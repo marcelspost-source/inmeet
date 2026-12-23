@@ -61,7 +61,7 @@ textarea{width:100%;min-height:80px;font-size:12px;background:var(--deep);color:
 <section id="res" hidden>
 <h2>Plattegrond</h2>
 <svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
-<p style="margin-top:6px">Wit = muur die de scan heeft gevonden, met de lengte in cm. Blauw = raam. Grijze puntjes = wat de telefoon zag.</p>
+<p style="margin-top:6px">Donkerblauw vlak = ruimte waar de telefoon doorheen keek. Wit = gevonden muur met lengte in cm. Lichtblauw = raam.</p>
 <div class="card">
 <b>Bekende maat (optioneel)</b>
 <p style="margin:6px 0">Heb je één wand of raam nagemeten? Kies hem en vul de echte maat in. Alle andere maten worden in dezelfde verhouding gecorrigeerd.</p>
@@ -69,7 +69,7 @@ textarea{width:100%;min-height:80px;font-size:12px;background:var(--deep);color:
 <p id="calInfo" style="margin:0"></p>
 </div>
 <div id="lists"></div>
-<div class="row"><button class="p" id="copy">Kopieer voor Inmeet app</button><button id="copyTxt">Kopieer als tekst</button><button id="clear">Scan wissen</button></div>
+<div class="row"><button class="p" id="copy">Kopieer voor Inmeet app</button><button id="copyTxt">Kopieer als tekst</button><button id="raw">Scanbestand bewaren</button><button id="clear">Scan wissen</button></div>
 <p>Plak "voor Inmeet app" in de Inmeet app bij "Tekening plakken". "Als tekst" is handig om in de chat met Claude te plakken.</p>
 <textarea id="out" readonly aria-label="Gegevens"></textarea>
 </section>
@@ -100,14 +100,27 @@ const BAND=[1.0,2.05];         // alleen punten op deze hoogte boven de vloer te
 const MAXD=4.5,MIND=0.35;      // betrouwbare diepte in meters
 // ---------- opslag ----------
 let S=blank();
-function blank(){return{cells:new Map(),floorY:null,windows:[],heights:[],scale:1,cal:null,traj:[]}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify({cells:[...S.cells],floorY:S.floorY,windows:S.windows,heights:S.heights,scale:S.scale,cal:S.cal,traj:S.traj}))}catch(e){}}
-try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.cells){S={...blank(),...d,cells:new Map(d.cells)}}}catch(e){}
+function blank(){return{cells:new Map(),free:new Map(),floorY:null,windows:[],heights:[],scale:1,cal:null,traj:[]}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({cells:[...S.cells],free:[...S.free],floorY:S.floorY,windows:S.windows,heights:S.heights,scale:S.scale,cal:S.cal,traj:S.traj}))}catch(e){}}
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.cells){S={...blank(),...d,cells:new Map(d.cells),free:new Map(d.free||[])}}}catch(e){}
 
 // ---------- muren zoeken (Manhattan: muren staan haaks op elkaar) ----------
 const ck=(ix,iz)=>(ix+50000)*100000+(iz+50000);
 const cxz=k=>[(Math.floor(k/100000)-50000+.5)*CELL,(k%100000-50000+.5)*CELL];
-function occPts(minN=4){const P=[];for(const[k,n]of S.cells)if(n>=minN)P.push(cxz(k));return P}
+const isFree=k=>{const f=S.free.get(k)||0;return f>=2&&f>2*(S.cells.get(k)||0)};
+function occPts(){
+ const P=[],D=[-200001,-200000,-199999,-100002,-100001,-100000,-99999,-99998,-2,-1,1,2,99998,99999,100000,100001,100002,199999,200000,200001];
+ for(const[k,n]of S.cells){if(n<3)continue;const f=S.free.get(k)||0;if(f>n*1.5)continue;
+  if(D.some(d=>isFree(k+d)))P.push(cxz(k))}
+ return P}
+function freePts(){const P=[];for(const k of S.free.keys())if(isFree(k))P.push(cxz(k));return P}
+// straal van camera naar meetpunt: alles ervoor is vrije ruimte
+function addRay(cx,cz,px,py,pz){
+ const dx=px-cx,dz=pz-cz,L=Math.hypot(dx,dz),n=Math.floor((L-0.12)/CELL);
+ for(let i=1;i<n;i++){const t=i*CELL/L,k=ck(Math.floor((cx+dx*t)/CELL),Math.floor((cz+dz*t)/CELL));S.free.set(k,(S.free.get(k)||0)+1)}
+ const h=py-S.floorY;
+ if(h>=BAND[0]&&h<=BAND[1]){const k=ck(Math.floor(px/CELL),Math.floor(pz/CELL));S.cells.set(k,(S.cells.get(k)||0)+1)}
+}
 function score(P,a){
  const c=Math.cos(a),s=Math.sin(a),hu=new Map(),hv=new Map();
  for(const[x,z]of P){const u=Math.round((x*c+z*s)/CELL),v=Math.round((-x*s+z*c)/CELL);hu.set(u,(hu.get(u)||0)+1);hv.set(v,(hv.get(v)||0)+1)}
@@ -119,16 +132,27 @@ function bestAngle(P){
  let b2=best;for(let d=best-2;d<=best+2;d+=.1){const s=score(P,d*Math.PI/180);if(s>bs){bs=s;b2=d}}
  return b2*Math.PI/180;
 }
+// ruis ligt vooral áchter de muur (vóór de muur wordt weggepoetst door andere stralen):
+// neem daarom de kant van de vrije ruimte als muurvlak
+let FR=null;
+function edge(cs,ax,on){
+ const m=cs[cs.length>>1],v=on.reduce((s,p)=>s+p[1-ax],0)/on.length;
+ const cnt=d=>{let n=0;for(let t=-.5;t<=.5;t+=.1){const q=ax===0?[m+d,v+t]:[v+t,m+d];if(FR&&FR(q))n++}return n};
+ const lo=cnt(-.3),hi=cnt(.3);
+ if(lo>hi)return cs[Math.floor(cs.length*.2)];if(hi>lo)return cs[Math.floor(cs.length*.8)];return m;
+}
 function lines(R,ax,minLen){ // R: [[u,v]] ; ax 0 = muur langs v (vaste u)
  const h=new Map();for(const p of R){const b=Math.round(p[ax]/CELL);h.set(b,(h.get(b)||0)+1)}
- const minC=Math.round(minLen/CELL*.6),segs=[];
- const peaks=[...h].filter(([b,n])=>n>=minC&&[1,2,3].every(k=>(h.get(b-k)||0)<=n&&(h.get(b+k)||0)<=n)).map(([b])=>b);
+ // licht vervagen tegen ruis
+ const hs=new Map();for(const b of h.keys())hs.set(b,(h.get(b-1)||0)*.5+h.get(b)+(h.get(b+1)||0)*.5);
+ const minC=Math.round(minLen/CELL*.5),segs=[],W=6;
+ const peaks=[...hs].filter(([b,n])=>n>=minC&&[...Array(W)].every((_,k)=>(hs.get(b-k-1)||0)<n&&(hs.get(b+k+1)||0)<=n)).map(([b])=>b);
  for(const b of peaks){
-  const on=R.filter(p=>Math.abs(p[ax]/CELL-b)<=1.5);if(!on.length)continue;
-  const c=on.reduce((s,p)=>s+p[ax],0)/on.length,o=on.map(p=>p[1-ax]).sort((a,b)=>a-b);
+  const on=R.filter(p=>Math.abs(p[ax]/CELL-b)<=2);if(!on.length)continue;
+  const cs=on.map(p=>p[ax]).sort((a,b)=>a-b),c=edge(cs,ax,on),o=on.map(p=>p[1-ax]).sort((a,b)=>a-b);
   let st=o[0],pr=o[0];
   const push=(a,e)=>{if(e-a>=minLen)segs.push({ax,c,a:a-CELL/2,b:e+CELL/2})};
-  for(let i=1;i<o.length;i++){if(o[i]-pr>0.4){push(st,pr);st=o[i]}pr=o[i]}push(st,pr);
+  for(let i=1;i<o.length;i++){if(o[i]-pr>0.5){push(st,pr);st=o[i]}pr=o[i]}push(st,pr);
  }
  return segs;
 }
@@ -136,9 +160,15 @@ function extract(){
  const P=occPts();if(P.length<30)return null;
  const th=bestAngle(P),c=Math.cos(th),s=Math.sin(th);
  const R=P.map(([x,z])=>[x*c+z*s,-x*s+z*c]);
- let segs=[...lines(R,0,.5),...lines(R,1,.5)];
+ FR=([u,v])=>isFree(ck(Math.floor((u*c-v*s)/CELL),Math.floor((u*s+v*c)/CELL)));
+ let segs=[...lines(R,0,.8),...lines(R,1,.8)];
+ // evenwijdige stukken die vrijwel in elkaars verlengde liggen samenvoegen
+ segs.sort((p,q)=>p.ax-q.ax||p.c-q.c||p.a-q.a);
+ for(let i=0;i<segs.length;i++)for(let j=i+1;j<segs.length;j++){const p=segs[i],q=segs[j];
+  if(p&&q&&p.ax===q.ax&&Math.abs(p.c-q.c)<.15&&q.a<=p.b+1.5&&p.a<=q.b+1.5){const lp=p.b-p.a,lq=q.b-q.a;p.c=(p.c*lp+q.c*lq)/(lp+lq);p.a=Math.min(p.a,q.a);p.b=Math.max(p.b,q.b);segs[j]=null}}
+ segs=segs.filter(Boolean);
  // hoeken afmaken: een wanduiteinde vlak bij een haakse muur loopt door tot die muur
- const G=.5;
+ const G=.6;
  for(const g of segs)for(const end of['a','b']){
   let bestD=G,to=null;
   for(const q of segs){if(q.ax===g.ax)continue;
@@ -146,7 +176,9 @@ function extract(){
    if(d<bestD&&g.c>=q.a-G&&g.c<=q.b+G){bestD=d;to=q.c}}
   if(to!==null)g[end]=to;
  }
- segs=segs.filter(g=>g.b-g.a>=.4);
+ segs=segs.filter(g=>g.b-g.a>=.6);
+ // kort stuk vlak vóór een langere evenwijdige muur = waarschijnlijk een kast
+ segs=segs.filter(g=>!(g.b-g.a<1.3&&segs.some(q=>q!==g&&q.ax===g.ax&&Math.abs(q.c-g.c)<.9&&q.b-q.a>2*(g.b-g.a)&&q.a<=g.a+.1&&q.b>=g.b-.1)));
  return{th,segs};
 }
 // segment -> wereldpunten (x,z)
@@ -201,13 +233,12 @@ function unproj(di,x,y){
  return[M[0]*X+M[4]*Y+M[8]*Z+M[12],M[1]*X+M[5]*Y+M[9]*Z+M[13],M[2]*X+M[6]*Y+M[10]*Z+M[14]];
 }
 function sample(di){
- const NX=48,NY=36;let n=0;
- for(let j=2;j<NY-1;j++)for(let i=1;i<NX;i++){
+ const NX=36,NY=27;
+ for(let j=1;j<NY;j++)for(let i=1;i<NX;i++){
   const w=unproj(di,i/NX,j/NY);if(!w)continue;
-  const h=w[1]-S.floorY;if(h<BAND[0]||h>BAND[1])continue;
-  const k=ck(Math.floor(w[0]/CELL),Math.floor(w[2]/CELL));S.cells.set(k,(S.cells.get(k)||0)+1);n++;
+  const h=w[1]-S.floorY;if(h<-.3||h>2.6)continue;
+  addRay(cam[0],cam[2],w[0],w[1],w[2]);
  }
- return n;
 }
 function proj(x,y,z){
  const v=view;if(!v)return null;const M=v.transform.inverse.matrix,P=v.projectionMatrix,a=[x,y,z,1],e=[0,0,0,0],c=[0,0,0,0];
@@ -232,8 +263,10 @@ function mini(){
  const cv=$('mini'),x=cv.getContext('2d'),W=cv.width,sc=W/8;// 8 m in beeld
  x.clearRect(0,0,W,W);if(!cam)return;
  const tp=(px,pz)=>[W/2+(px-cam[0])*sc,W/2+(pz-cam[2])*sc];
- x.fillStyle='rgba(169,195,220,.55)';
- for(const[k,n]of S.cells){if(n<4)continue;const[px,pz]=cxz(k),[a,b]=tp(px,pz);if(a>=0&&a<W&&b>=0&&b<W)x.fillRect(a-1,b-1,2,2)}
+ x.fillStyle='rgba(143,211,255,.25)';
+ for(const k of S.free.keys()){if(!isFree(k))continue;const[px,pz]=cxz(k),[a,b]=tp(px,pz);if(a>=0&&a<W&&b>=0&&b<W)x.fillRect(a-1,b-1,3,3)}
+ x.fillStyle='rgba(255,255,255,.6)';
+ for(const[k,n]of S.cells){if(n<3)continue;const[px,pz]=cxz(k),[a,b]=tp(px,pz);if(a>=0&&a<W&&b>=0&&b<W)x.fillRect(a-1,b-1,2,2)}
  if(E){x.strokeStyle='#5cffb0';x.lineWidth=3;for(const s of E.segs){const[A,B]=segW(E,s),a=tp(...A),b=tp(...B);x.beginPath();x.moveTo(...a);x.lineTo(...b);x.stroke()}}
  x.fillStyle='#ff5c8a';x.beginPath();x.arc(W/2,W/2,7,0,7);x.fill();
  if(camF){const l=Math.hypot(...camF)||1;x.strokeStyle='#ff5c8a';x.lineWidth=3;x.beginPath();x.moveTo(W/2,W/2);x.lineTo(W/2+camF[0]/l*28,W/2+camF[1]/l*28);x.stroke()}
@@ -282,7 +315,9 @@ function show(){
  let X0=1e9,Y0=1e9,X1=-1e9,Y1=-1e9;for(const p of[...pts,...segs.flatMap(g=>[g.a,g.b])]){X0=Math.min(X0,p[0]);Y0=Math.min(Y0,p[1]);X1=Math.max(X1,p[0]);Y1=Math.max(Y1,p[1])}
  if(X0>X1){X0=Y0=0;X1=Y1=5}
  const pad=.6,fs=Math.max(.14,(X1-X0+Y1-Y0)/55);
- let g=pts.map(p=>`<rect x="${p[0]-.015}" y="${p[1]-.015}" width=".03" height=".03" fill="#4a6c8c"/>`).join('');
+ const fr=freePts().map(R);
+ let g=`<g transform="rotate(0)">${fr.map(p=>`<rect x="${(p[0]-.03).toFixed(3)}" y="${(p[1]-.03).toFixed(3)}" width=".06" height=".06" fill="#16466f"/>`).join('')}</g>`;
+ g+=pts.map(p=>`<rect x="${p[0]-.015}" y="${p[1]-.015}" width=".03" height=".03" fill="#6b8fb0"/>`).join('');
  segs.forEach((q,i)=>{g+=`<line x1="${q.a[0]}" y1="${q.a[1]}" x2="${q.b[0]}" y2="${q.b[1]}" stroke="#fff" stroke-width="${fs*.35}" stroke-linecap="square"/>`;
   const mx=(q.a[0]+q.b[0])/2,my=(q.a[1]+q.b[1])/2;
   g+=`<text x="${mx}" y="${my-fs*.3}" font-size="${fs}" fill="#5cffb0" text-anchor="middle" style="paint-order:stroke" stroke="#071b30" stroke-width="${fs*.3}">${i+1}: ${cm(q.L)}</text>`});
@@ -320,9 +355,11 @@ $('calReset').addEventListener('click',()=>{S.scale=1;S.cal=null;save();show()})
 async function copy(t){try{await navigator.clipboard.writeText(t);msg('Gekopieerd.')}catch(e){$('out').value=t;$('out').select();msg('Kopiëren lukte niet: selecteer de tekst hieronder en kopieer hem zelf.')}}
 $('copy').addEventListener('click',()=>copy(JSON.stringify(toInmeet(show.segs||[],show.wins||[]))));
 $('copyTxt').addEventListener('click',()=>copy(asText()));
+$('raw').addEventListener('click',()=>{const b=new Blob([JSON.stringify({v:2,cells:[...S.cells],free:[...S.free],floorY:S.floorY,windows:S.windows,heights:S.heights,traj:S.traj})],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='inmeet-scan.json';document.body.appendChild(a);a.click();a.remove();msg('Bestand inmeet-scan.json staat in je Downloads. Stuur het naar Claude als iets niet klopt.')});
 let arm=false;$('clear').addEventListener('click',e=>{if(!arm){arm=true;e.target.textContent='Zeker? Tik nog eens';setTimeout(()=>{arm=false;e.target.textContent='Scan wissen'},4000);return}S=blank();save();arm=false;e.target.textContent='Scan wissen';show();msg('Scan gewist.')});
 show();
-window.__scan={extract,S:()=>S,ck,CELL};
+window.__scan={extract,S:()=>S,ck,CELL,addRay};
 }
 </script>
 </body>
