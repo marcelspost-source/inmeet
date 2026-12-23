@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inmeet 360</title>
+<style>
+:root{--bg:#0a2540;--deep:#071b30;--ink:#fff;--sky:#8fd3ff;--pink:#ff5c8a;--mut:#a9c3dc;--line:#24496e;--ok:#5cffb0;--sun:#ffd166}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main{max-width:1240px;margin:auto;padding:16px}
+h1{font-weight:300;font-size:clamp(32px,6vw,44px);line-height:1.05;margin:0 0 6px}
+h2{font-size:19px;margin:0 0 8px}
+p{margin:0 0 10px;color:var(--mut)}
+button,select{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:var(--deep);color:var(--ink);cursor:pointer}
+button.p{background:var(--pink);border-color:var(--pink);color:#1a0610;font-weight:700}
+button.on{background:var(--sky);border-color:var(--sky);color:#04203a;font-weight:700}
+label.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:9px;background:var(--pink);color:#1a0610;font-weight:700;cursor:pointer}
+input[type=number],input[type=text]{font:inherit;font-size:16px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--deep);color:var(--ink);width:110px}
+input[type=text]{width:180px}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.lab{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px}
+@media(max-width:950px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.wrap{position:relative;background:#000;border:1px solid var(--line);border-radius:12px;overflow:hidden;height:min(62vh,620px)}
+#pano{width:100%;height:100%;display:block;touch-action:none;user-select:none}
+#loupe{position:absolute;top:10px;left:10px;width:150px;height:150px;border-radius:50%;border:3px solid var(--pink);background:#000;display:none;pointer-events:none}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}.zoom button{width:44px;padding:0;background:rgba(7,27,48,.9)}
+#hint{position:absolute;left:10px;bottom:12px;right:170px;font-size:14px;background:rgba(7,27,48,.85);padding:6px 10px;border-radius:8px}
+#plan{width:100%;height:320px;display:block;background:var(--bg);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:15px}td{padding:5px 0;border-bottom:1px solid var(--line);vertical-align:top}td:last-child{text-align:right}
+#msg{color:var(--sky);min-height:1.3em}
+ol{color:var(--mut);padding-left:20px;margin:6px 0}li{margin:3px 0}
+details summary{cursor:pointer;color:var(--sky)}
+.tot td{font-weight:700;border:0}
+</style>
+</head>
+<body>
+<header>
+<h1>Inmeet 360</h1>
+<p>Meet een kamer in uit één 360°-foto van je Ricoh Theta. Tik de hoeken aan waar muur en vloer elkaar raken; zit er iets voor, tik dan de hoek bij het plafond.</p>
+</header>
+<main>
+<div class="card">
+<div class="row">
+<input type="file" id="file" accept="image/*" class="vh"><label for="file" class="btn">360°-foto kiezen</label>
+<span class="lab"><label for="rname">Kamer</label><input type="text" id="rname" value="Woonkamer"></span>
+<span class="lab"><label for="hc">Lens boven vloer (cm)</label><input type="number" id="hc" value="150" inputmode="decimal"></span>
+<span class="lab"><label for="Hc">Plafondhoogte (cm), leeg = uitrekenen</label><input type="number" id="Hc" inputmode="decimal" placeholder="auto"></span>
+</div>
+<details><summary>Zo werkt het</summary>
+<ol>
+<li>Zet de Theta op een statief, <b>recht</b>, ergens midden in de kamer, en meet de hoogte van de lens boven de vloer (Leica). Maak de foto en zet hem op je telefoon (Theta-app → opslaan).</li>
+<li>Kies de foto hier en vul de lenshoogte in.</li>
+<li><b>Hoeken</b>: tik elke kamerhoek aan op de vloerlijn. De volgorde maakt niet uit. Zit er een bank voor, tik dan dezelfde hoek bij het plafond.</li>
+<li>Tik bij één goed zichtbare hoek zowel de vloer als het plafond aan: dan rekent de app de plafondhoogte uit.</li>
+<li>De groene lijn in de foto laat zien hoe de app de kamer ziet. Loopt hij netjes over de plinten, dan klopt het. Sleep een punt om bij te stellen.</li>
+<li><b>Raam</b> of <b>Deur</b>: tik de hoek linksonder en rechtsboven van de opening.</li>
+</ol>
+</details>
+</div>
+<div class="grid">
+<section>
+<div class="row">
+<button id="mC" class="on">Hoeken</button><button id="mW">Raam</button><button id="mD">Deur</button><button id="undo">↶ Terug</button>
+<label class="lab" style="flex-direction:row;align-items:center;gap:6px;font-size:15px;color:var(--ink)"><input type="checkbox" id="sq" checked style="width:20px;height:20px">Haakse hoeken</label>
+</div>
+<div class="wrap"><svg id="pano" xmlns="http://www.w3.org/2000/svg"></svg><svg id="loupe" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="hint">Kies eerst een 360°-foto.</div>
+<div class="zoom"><button id="zi" aria-label="Inzoomen">+</button><button id="zo" aria-label="Uitzoomen">−</button><button id="zf" aria-label="Passend">⤢</button></div></div>
+<p id="msg" role="status"></p>
+</section>
+<aside>
+<div class="card"><h2 id="pTitle">Plattegrond</h2><svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg><div id="sum"></div></div>
+<div class="card"><h2>Bekende maat (optioneel)</h2>
+<p>Eén wand nagemeten met de Leica? Dan wordt de lenshoogte bijgesteld zodat alles klopt.</p>
+<div class="row"><select id="calSel" aria-label="Kies wand"></select><input type="number" id="calVal" placeholder="cm" aria-label="Echte lengte in cm"><button id="calOk">Toepassen</button></div></div>
+<div class="card"><h2>Opslaan</h2>
+<div class="row"><button class="p" id="keep">Kamer bewaren</button><button id="copy">Kopieer voor Inmeet app</button><button id="copyT">Kopieer als tekst</button></div>
+<div id="rooms"></div></div>
+</aside>
+</div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const KEY='inmeet-360-v1';
+const pano=$('pano'),lp=$('loupe');
+let img=null,W=0,H=0,vb=null,mode='c';
+let C=[];   // hoekklikken: {u,v} in pixels (u 0..W)
+let O=[];   // openingen: {t:'raam'|'deur',a:{u,v},b:{u,v}}
+let pend=null;
+let saved=[];try{saved=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const msg=t=>{$('msg').textContent=t};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(v,d=2)=>v.toFixed(d).replace('.',',');
+
+// ---------- bolgeometrie ----------
+// u: 0..W  -> azimut -180..180°, v: 0..H -> elevatie +90..-90°
+const ang=p=>({phi:(p.u/W-.5)*2*Math.PI,th:(.5-p.v/H)*Math.PI});
+const pix=(phi,th)=>({u:((phi/(2*Math.PI)+.5)%1+1)%1*W,v:(.5-th/Math.PI)*H});
+const hc=()=>(parseFloat($('hc').value)||150)/100*K;   // lenshoogte in m (K = kalibratie)
+let K=1;
+// hoek -> vloerpunt (x,z) via vloer of plafond
+function ground(p,Hc){const{phi,th}=ang(p);let r;
+ if(th<-.005)r=hc()/Math.tan(-th);else if(th>.005&&Hc)r=(Hc-hc())/Math.tan(th);else return null;
+ return[r*Math.sin(phi),r*Math.cos(phi)]}
+// plafondhoogte uit paren vloer+plafond bij dezelfde hoek
+function ceil(){
+ const man=parseFloat($('Hc').value);if(man>0)return{H:man/100,src:'ingevuld'};
+ const fl=C.filter(p=>p.v>H/2),ce=C.filter(p=>p.v<H/2),est=[];
+ for(const c of ce){const a=ang(c);let best=null,bd=.03;
+  for(const f of fl){const b=ang(f);let d=Math.abs(a.phi-b.phi);d=Math.min(d,2*Math.PI-d);if(d<bd){bd=d;best=f}}
+  if(best){const r=hc()/Math.tan(-ang(best).th);est.push(hc()+r*Math.tan(a.th))}}
+ if(!est.length)return null;return{H:est.reduce((s,x)=>s+x,0)/est.length,src:`uit ${est.length} hoek${est.length>1?'en':''}`}}
+// kamerhoeken: groepeer vloer/plafond-klikken per azimut, sorteer rond
+function corners(){
+ const cz=ceil(),Hc=cz?cz.H:null,G=[];
+ for(const p of C){const a=ang(p).phi;let g=G.find(g=>{let d=Math.abs(g.phi-a);return Math.min(d,2*Math.PI-d)<.03});
+  if(!g){g={phi:a,pts:[]};G.push(g)}g.pts.push(p)}
+ G.sort((a,b)=>a.phi-b.phi);
+ const out=[];for(const g of G){const f=g.pts.find(p=>p.v>H/2),c=g.pts.find(p=>p.v<H/2);
+  const q=f?ground(f,Hc):c?ground(c,Hc):null;if(q)out.push({xz:q,src:f?'vloer':'plafond'});else out.push({xz:null,src:'plafond'})}
+ return{P:out,Hc,cz}}
+// haaks maken: draai naar hoofdrichting, elke wand horizontaal of verticaal
+function square(P){
+ const n=P.length;if(n<3)return{P,rot:0};
+ let sx=0,sy=0;for(let i=0;i<n;i++){const a=P[i],b=P[(i+1)%n],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz),t=Math.atan2(dz,dx)*4;sx+=L*Math.cos(t);sy+=L*Math.sin(t)}
+ const rot=-Math.atan2(sy,sx)/4,c=Math.cos(rot),s=Math.sin(rot);
+ const R=P.map(([x,z])=>[x*c-z*s,x*s+z*c]);
+ const ax=[],co=[];
+ for(let i=0;i<n;i++){const a=R[i],b=R[(i+1)%n];const hz=Math.abs(b[0]-a[0])>=Math.abs(b[1]-a[1]);ax.push(hz);co.push(hz?(a[1]+b[1])/2:(a[0]+b[0])/2)}
+ const Q=R.map((p,i)=>{const j=(i-1+n)%n; // hoek i ligt tussen wand j (i-1 -> i) en wand i
+  if(ax[j]===ax[i])return ax[i]?[p[0],co[i]]:[co[i],p[1]];
+  return ax[i]?[co[j],co[i]]:[co[i],co[j]]});
+ return{P:Q,rot}}
+function model(){
+ const{P,Hc,cz}=corners();const ok=P.length>=3&&P.every(p=>p.xz);
+ let pts=ok?P.map(p=>p.xz):[];let rot=0;
+ if(ok&&$('sq').checked){const s=square(pts);pts=s.P;rot=s.rot}
+ // terug naar camerastelsel voor de overlay
+ const c=Math.cos(-rot),s=Math.sin(-rot),cam=pts.map(([x,z])=>[x*c-z*s,x*s+z*c]);
+ return{ok,pts,cam,Hc,cz,n:P.length,missing:P.some(p=>!p.xz)}}
+// opening: straal snijden met de wand waar hij op valt
+function onWall(p,M){
+ const{phi,th}=ang(p),d=[Math.sin(phi),Math.cos(phi)];let best=null;
+ for(let i=0;i<M.cam.length;i++){const a=M.cam[i],b=M.cam[(i+1)%M.cam.length],e=[b[0]-a[0],b[1]-a[1]];
+  const den=d[0]*e[1]-d[1]*e[0];if(Math.abs(den)<1e-9)continue;
+  const t=(a[0]*e[1]-a[1]*e[0])/den,s=(a[0]*d[1]-a[1]*d[0])/den;
+  if(t>0&&s>=-.02&&s<=1.02&&(!best||t<best.t))best={t,i}}
+ if(!best)return null;return{x:d[0]*best.t,z:d[1]*best.t,y:best.t*Math.tan(th)+hc(),w:best.i}}
+function opening(o,M){const a=onWall(o.a,M),b=onWall(o.b,M);if(!a||!b)return null;
+ return{t:o.t,b:Math.hypot(b.x-a.x,b.z-a.z),h:Math.abs(b.y-a.y),onder:Math.min(a.y,b.y),wand:a.w}}
+
+// ---------- tekenen ----------
+function fit(){if(!img)return;const r=pano.clientWidth/Math.max(1,pano.clientHeight);let w=W,h=W/r;if(h>H){h=H;w=h*r}vb={x:(W-w)/2+W*.0,y:(H-h)/2,w,h};draw()}
+function curve(A,B,y,steps=40){ // lijn in 3D (camera-assen, y t.o.v. lens) -> pad in panorama
+ let d='',pu=null;
+ for(let i=0;i<=steps;i++){const t=i/steps,x=A[0]+(B[0]-A[0])*t,z=A[1]+(B[1]-A[1])*t,phi=Math.atan2(x,z),th=Math.atan2(y,Math.hypot(x,z));
+  const q=pix(phi,th);
+  let u=q.u;if(pu!==null&&Math.abs(u-pu)>W/2){d+=`M${u} ${q.v}`}else d+=(i?'L':'M')+u+' '+q.v;pu=u}
+ return d}
+function draw(){
+ if(!img){pano.innerHTML='';return}
+ pano.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+ const k=vb.w/Math.max(1,pano.clientWidth),M=model();
+ let g='';
+ for(const off of[-W,0,W])g+=`<image href="${img}" x="${off}" y="0" width="${W}" height="${H}"/>`;
+ // horizon
+ g+=`<line x1="${-W}" y1="${H/2}" x2="${2*W}" y2="${H/2}" stroke="#ffd166" stroke-opacity=".4" stroke-width="${k}" stroke-dasharray="${8*k} ${8*k}"/>`;
+ if(M.ok){let d='';const n=M.cam.length;
+  for(let i=0;i<n;i++){const A=M.cam[i],B=M.cam[(i+1)%n];d+=curve(A,B,-hc());if(M.Hc)d+=curve(A,B,M.Hc-hc())}
+  for(const off of[-W,0,W])g+=`<path d="${d}" transform="translate(${off} 0)" fill="none" stroke="#5cffb0" stroke-width="${2.5*k}"/>`;
+  // verticale hoeklijnen
+  if(M.Hc)for(const A of M.cam){const r=Math.hypot(...A),phi=Math.atan2(A[0],A[1]),a=pix(phi,Math.atan2(-hc(),r)),b=pix(phi,Math.atan2(M.Hc-hc(),r));
+   for(const off of[-W,0,W])g+=`<line x1="${a.u+off}" y1="${a.v}" x2="${b.u+off}" y2="${b.v}" stroke="#5cffb0" stroke-opacity=".6" stroke-width="${1.5*k}"/>`}
+ }
+ for(const o of O){const x0=Math.min(o.a.u,o.b.u),y0=Math.min(o.a.v,o.b.v);if(Math.abs(o.a.u-o.b.u)>W/2)continue;
+  for(const off of[-W,0,W])g+=`<rect x="${x0+off}" y="${y0}" width="${Math.abs(o.a.u-o.b.u)}" height="${Math.abs(o.a.v-o.b.v)}" fill="none" stroke="${o.t==='raam'?'#8fd3ff':'#ffd166'}" stroke-width="${2.5*k}"/>`}
+ const hd=(p,col,id)=>{let s='';for(const off of[-W,0,W])s+=`<circle data-p="${id}" cx="${p.u+off}" cy="${p.v}" r="${Math.min(14*k,W/250)}" fill="${col}" fill-opacity=".3" stroke="${col}" stroke-width="${2*k}"/><circle cx="${p.u+off}" cy="${p.v}" r="${2*k}" fill="#fff" pointer-events="none"/>`;return s};
+ C.forEach((p,i)=>g+=hd(p,p.v>H/2?'#ff5c8a':'#c38bff','c'+i));
+ O.forEach((o,i)=>{g+=hd(o.a,'#8fd3ff','o'+i+'a')+hd(o.b,'#8fd3ff','o'+i+'b')});
+ if(pend)g+=hd(pend,'#ffd166','pend');
+ pano.innerHTML=g;
+ hint(M);plan(M);
+}
+function hint(M){
+ let t;
+ if(mode==='c')t=M.n<3?`Tik de kamerhoeken aan op de vloerlijn (${M.n} van minstens 4).`:M.missing?'Een hoek heeft alleen een plafondpunt. Tik bij één hoek ook vloer én plafond aan, of vul de plafondhoogte in.':'Klopt de groene lijn met de plinten? Sleep punten om bij te stellen.';
+ else t=pend?'Tik nu de hoek rechtsboven.':`${mode==='w'?'Raam':'Deur'}: tik de hoek linksonder.`;
+ $('hint').textContent=t}
+function plan(M){
+ const name=$('rname').value||'Kamer';$('pTitle').textContent=name;
+ if(!M.ok){$('plan').innerHTML='';$('sum').innerHTML='<p>Nog niet genoeg hoeken.</p>';$('calSel').innerHTML='';return}
+ const P=M.pts,n=P.length;let X0=1e9,Y0=1e9,X1=-1e9,Y1=-1e9;for(const p of[...P,[0,0]]){X0=Math.min(X0,p[0]);Y0=Math.min(Y0,p[1]);X1=Math.max(X1,p[0]);Y1=Math.max(Y1,p[1])}
+ const pad=.8,fs=Math.max(.16,(X1-X0+Y1-Y0)/30);
+ const L=P.map((p,i)=>Math.hypot(P[(i+1)%n][0]-p[0],P[(i+1)%n][1]-p[1]));
+ let a=0;for(let i=0;i<n;i++){const p=P[i],q=P[(i+1)%n];a+=p[0]*q[1]-q[0]*p[1]}a=Math.abs(a)/2;
+ let g=`<polygon points="${P.map(p=>p.join(',')).join(' ')}" fill="#0e3050" stroke="#fff" stroke-width="${fs*.25}"/>`;
+ g+=`<circle cx="0" cy="0" r="${fs*.35}" fill="#ff5c8a"/>`;
+ P.forEach((p,i)=>{const q=P[(i+1)%n],mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2;g+=`<text x="${mx}" y="${my}" font-size="${fs}" fill="#5cffb0" text-anchor="middle" dominant-baseline="middle" style="paint-order:stroke" stroke="#071b30" stroke-width="${fs*.3}">${i+1}: ${Math.round(L[i]*100)}</text>`});
+ $('plan').setAttribute('viewBox',`${X0-pad} ${Y0-pad} ${X1-X0+2*pad} ${Y1-Y0+2*pad}`);$('plan').innerHTML=g;
+ const ops=O.map(o=>opening(o,M));
+ $('sum').innerHTML=`<table>${L.map((l,i)=>`<tr><td>Wand ${i+1}</td><td>${Math.round(l*100)} cm</td></tr>`).join('')}
+ <tr class="tot"><td>Oppervlakte</td><td>${fmt(a)} m²</td></tr>
+ <tr class="tot"><td>Plafondhoogte</td><td>${M.Hc?Math.round(M.Hc*100)+' cm ('+M.cz.src+')':'onbekend'}</td></tr>
+ ${M.Hc?`<tr class="tot"><td>Inhoud</td><td>${fmt(a*M.Hc,1)} m³</td></tr>`:''}
+ ${ops.map((o,i)=>o?`<tr><td>${o.t==='raam'?'Raam':'Deur'} ${i+1} (wand ${o.wand+1})</td><td>${Math.round(o.b*100)} × ${Math.round(o.h*100)} cm · ${fmt(o.b*o.h)} m²<br><span style="color:var(--mut);font-size:13px">onderkant ${Math.round(o.onder*100)} cm boven vloer</span></td></tr>`:`<tr><td>Opening ${i+1}</td><td>niet op een wand</td></tr>`).join('')}</table>`;
+ $('calSel').innerHTML=L.map((l,i)=>`<option value="${i}">Wand ${i+1} (${Math.round(l*100)} cm)</option>`).join('');
+ plan.last={name,L,a,Hc:M.Hc,ops,P}}
+
+// ---------- invoer ----------
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f),im=new Image();
+ im.onload=()=>{if(Math.abs(im.naturalWidth/im.naturalHeight-2)>.05)msg('Let op: dit lijkt geen 360°-foto (verhouding moet 2:1 zijn).');else msg('');
+  img=url;W=im.naturalWidth;H=im.naturalHeight;C=[];O=[];pend=null;K=1;fit()};im.onerror=()=>msg('Deze foto kon niet worden geopend.');im.src=url});
+for(const[id,m]of[['mC','c'],['mW','w'],['mD','d']])$(id).addEventListener('click',()=>{mode=m;pend=null;['mC','mW','mD'].forEach(i=>$(i).classList.toggle('on',i===id));draw()});
+$('undo').addEventListener('click',()=>{if(pend)pend=null;else if(mode==='c')C.pop();else O.pop();draw()});
+for(const i of['hc','Hc','rname'])$(i).addEventListener('input',draw);
+$('sq').addEventListener('change',draw);
+$('calOk').addEventListener('click',()=>{const v=parseFloat($('calVal').value),i=+$('calSel').value;if(!(v>0)||!plan.last)return;
+ K*=v/(plan.last.L[i]*100);draw();msg(`Lenshoogte bijgesteld naar ${Math.round(hc()*100)} cm.`)});
+
+// pan / zoom / tikken / slepen
+const ptr=new Map();let drag=null,pin=null;
+function ip(ev){const p=pano.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;const q=p.matrixTransform(pano.getScreenCTM().inverse());return{u:q.x,v:q.y}}
+const get=id=>id==='pend'?pend:id[0]==='c'?C[+id.slice(1)]:O[+id.slice(1,-1)][id.slice(-1)];
+const set=(id,p)=>{p={u:((p.u%W)+W)%W,v:Math.max(0,Math.min(H,p.v))};if(id==='pend')pend=p;else if(id[0]==='c')C[+id.slice(1)]=p;else O[+id.slice(1,-1)][id.slice(-1)]=p};
+function loupe(p){const k=vb.w/pano.clientWidth,w=k*60;lp.setAttribute('viewBox',`${p.u-w/2} ${p.v-w/2} ${w} ${w}`);
+ lp.innerHTML=`<image href="${img}" x="0" y="0" width="${W}" height="${H}"/><image href="${img}" x="${-W}" y="0" width="${W}" height="${H}"/><image href="${img}" x="${W}" y="0" width="${W}" height="${H}"/><path d="M${p.u-w/2} ${p.v}H${p.u+w/2}M${p.u} ${p.v-w/2}V${p.v+w/2}" stroke="#ff5c8a" stroke-width="${w/150}"/>`;lp.style.display='block'}
+pano.addEventListener('pointerdown',ev=>{if(!img)return;ptr.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});pano.setPointerCapture(ev.pointerId);
+ if(ptr.size===2){if(drag&&drag.k==='pt')set(drag.id,drag.o);drag=null;lp.style.display='none';const[a,b]=[...ptr.values()],r=pano.getBoundingClientRect();
+  pin={d:Math.hypot(a.x-b.x,a.y-b.y)||1,v:{...vb},px:vb.x+((a.x+b.x)/2-r.left)/r.width*vb.w,py:vb.y+((a.y+b.y)/2-r.top)/r.height*vb.h};return}
+ const id=ev.target.dataset.p;
+ if(id){const o={...get(id)},s=ip(ev);drag={k:'pt',id,o,s,uo:s.u-o.u};loupe(o);return}
+ drag={k:'pan',c:{x:ev.clientX,y:ev.clientY},v:{...vb},moved:false}});
+pano.addEventListener('pointermove',ev=>{if(ptr.has(ev.pointerId))ptr.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+ if(pin&&ptr.size===2){const[a,b]=[...ptr.values()],r=pano.getBoundingClientRect(),k=pin.d/(Math.hypot(a.x-b.x,a.y-b.y)||1);
+  vb.w=Math.min(W*1.5,Math.max(40,pin.v.w*k));vb.h=vb.w*pin.v.h/pin.v.w;vb.x=pin.px-((a.x+b.x)/2-r.left)/r.width*vb.w;vb.y=pin.py-((a.y+b.y)/2-r.top)/r.height*vb.h;wrapX();draw();return}
+ if(!drag)return;
+ if(drag.k==='pan'){const s=vb.w/pano.clientWidth,dx=ev.clientX-drag.c.x,dy=ev.clientY-drag.c.y;if(Math.abs(dx)+Math.abs(dy)>6)drag.moved=true;if(drag.moved){vb.x=drag.v.x-dx*s;vb.y=drag.v.y-dy*s;wrapX();draw()}return}
+ const q=ip(ev),p={u:drag.o.u+q.u-drag.s.u,v:drag.o.v+q.v-drag.s.v};set(drag.id,p);draw();loupe(p)});
+const up=ev=>{ptr.delete(ev.pointerId);if(pin){if(ptr.size<2)pin=null;return}if(!drag)return;const d=drag;drag=null;lp.style.display='none';
+ if(d.k==='pt'){draw();return}if(d.moved)return;
+ const p=ip(ev);p.u=((p.u%W)+W)%W;if(p.v<0||p.v>H)return;
+ if(mode==='c')C.push(p);else if(!pend)pend=p;else{O.push({t:mode==='w'?'raam':'deur',a:pend,b:p});pend=null}
+ draw()};
+pano.addEventListener('pointerup',up);pano.addEventListener('pointercancel',up);
+pano.addEventListener('wheel',ev=>{if(!img)return;ev.preventDefault();const c=ip(ev),k=ev.deltaY<0?.85:1/.85;vb.x=c.u-(c.u-vb.x)*k;vb.y=c.v-(c.v-vb.y)*k;vb.w*=k;vb.h*=k;wrapX();draw()},{passive:false});
+function wrapX(){if(vb.w>W){vb.h*=W/vb.w;vb.w=W}if(vb.h>=H)vb.y=(H-vb.h)/2;if(vb.x<-W/2)vb.x+=W;if(vb.x>W*1.5-vb.w)vb.x-=W}
+function zoom(k){if(!img)return;const c={u:vb.x+vb.w/2,v:vb.y+vb.h/2};vb.x=c.u-(c.u-vb.x)*k;vb.y=c.v-(c.v-vb.y)*k;vb.w*=k;vb.h*=k;wrapX();draw()}
+$('zi').addEventListener('click',()=>zoom(.7));$('zo').addEventListener('click',()=>zoom(1/.7));$('zf').addEventListener('click',fit);
+new ResizeObserver(()=>{if(vb){vb.h=vb.w*pano.clientHeight/Math.max(1,pano.clientWidth);draw()}}).observe(pano);
+
+// ---------- bewaren / export ----------
+function rooms(){$('rooms').innerHTML=saved.length?`<table>${saved.map((r,i)=>`<tr><td>${esc(r.name)}<br><span style="color:var(--mut);font-size:13px">${r.L.map(l=>Math.round(l*100)).join(' · ')} cm</span></td><td>${fmt(r.a)} m²<br><button data-del="${i}" style="min-height:36px;margin-top:4px">×</button></td></tr>`).join('')}</table>`:'<p>Nog geen kamers bewaard.</p>'}
+$('rooms').addEventListener('click',e=>{const i=e.target.dataset.del;if(i!=null){saved.splice(+i,1);store();rooms()}});
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(saved))}catch(e){}};
+$('keep').addEventListener('click',()=>{const l=plan.last;if(!l){msg('Nog geen kamer om te bewaren.');return}
+ saved.push({name:l.name,L:l.L,a:l.a,Hc:l.Hc,P:l.P,ops:l.ops.filter(Boolean)});store();rooms();msg(`${l.name} bewaard. Kies de volgende foto.`)});
+function toInmeet(){let x=0;const els=[];
+ for(const[i,r]of saved.entries()){const xs=r.P.map(p=>p[0]),ys=r.P.map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(...xs)-x0,h=Math.max(...ys)-y0;
+  els.push({id:'p'+i,t:'room',n:r.name,x:Math.round(x),y:0,w:Math.round(w*100),h:Math.round(h*100),mw:true,mh:true,poly:r.P.map(p=>[Math.round((p[0]-x0)*100),Math.round((p[1]-y0)*100)])});
+  x+=w*100+60}
+ return{inmeet:1,bron:'inmeet-360',els,kamers:saved.map(r=>({naam:r.name,wanden_cm:r.L.map(l=>Math.round(l*100)),oppervlak_m2:+r.a.toFixed(2),plafond_cm:r.Hc?Math.round(r.Hc*100):null,openingen:r.ops.map(o=>({type:o.t,breedte_cm:Math.round(o.b*100),hoogte_cm:Math.round(o.h*100),onderkant_cm:Math.round(o.onder*100),wand:o.wand+1}))}))}}
+function asText(){return saved.map(r=>[`${r.name}: ${fmt(r.a)} m²${r.Hc?`, plafond ${Math.round(r.Hc*100)} cm`:''}`,...r.L.map((l,i)=>`  wand ${i+1}: ${Math.round(l*100)} cm`),...r.ops.map((o,i)=>`  ${o.t} ${i+1}: ${Math.round(o.b*100)} x ${Math.round(o.h*100)} cm (onderkant ${Math.round(o.onder*100)}) op wand ${o.wand+1}`)].join('\n')).join('\n')}
+async function copy(t){try{await navigator.clipboard.writeText(t);msg('Gekopieerd.')}catch(e){msg('Kopiëren lukte niet.')}}
+$('copy').addEventListener('click',()=>{if(!saved.length){msg('Bewaar eerst een kamer.');return}copy(JSON.stringify(toInmeet()))});
+$('copyT').addEventListener('click',()=>{if(!saved.length){msg('Bewaar eerst een kamer.');return}copy(asText())});
+rooms();
+window.__p360={ang,pix,ground,ceil,corners,square,model,onWall,opening,set:(w,h,c,o)=>{W=w;H=h;C=c;O=o||[]}};
+}
+</script>
+</body>
+</html>
